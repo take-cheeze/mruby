@@ -6034,19 +6034,28 @@ codegen_next(codegen_scope *s, node *varnode, int val)
   if (!s->loop) {
     raise_error(s, "unexpected next");
   }
-  else if (s->loop->type == LOOP_NORMAL) {
-    codegen(s, n->value, NOVAL);
-    genjmp(s, OP_JMPUW, s->loop->pc0);
-  }
   else {
-    if (n->value) {
-      codegen(s, n->value, VAL);
-      pop();
+    /* next inside begin/rescue (or its rescue clause) belongs to the enclosing while or until loop, as break does
+     * (loop_break): the innermost loop record is LOOP_BEGIN or LOOP_RESCUE there, so look past those. JMPUW unwinds the
+     * handler records it leaves. A block or for loop keeps the return it always made. */
+    struct loopinfo *target = s->loop;
+    while (target && (target->type == LOOP_BEGIN || target->type == LOOP_RESCUE)) {
+      target = target->prev;
+    }
+    if (target && target->type == LOOP_NORMAL) {
+      codegen(s, n->value, NOVAL);
+      genjmp(s, OP_JMPUW, target->pc0);
     }
     else {
-      genop_1(s, OP_LOADNIL, cursp());
+      if (n->value) {
+        codegen(s, n->value, VAL);
+        pop();
+      }
+      else {
+        genop_1(s, OP_LOADNIL, cursp());
+      }
+      gen_return(s, OP_RETURN, cursp());
     }
-    gen_return(s, OP_RETURN, cursp());
   }
   if (!val) return;
   push();
