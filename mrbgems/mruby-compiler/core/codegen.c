@@ -2251,6 +2251,39 @@ codegen(codegen_scope *s, node *tree, int val)
     if (!s->loop) {
       raise_error(s, "unexpected next");
     }
+    else if (s->loop->type == LOOP_BEGIN || s->loop->type == LOOP_RESCUE) {
+      /* next inside begin/rescue (or its rescue clause) belongs to the enclosing loop, as break does (loop_break): the
+       * handler records it leaves are popped. A block or for loop keeps the return it always made. */
+      struct loopinfo *loop = s->loop;
+      int n = 0;
+      while (loop && (loop->type == LOOP_BEGIN || loop->type == LOOP_RESCUE)) {
+        if (loop->type == LOOP_BEGIN) n++;
+        loop = loop->prev;
+      }
+      if (!loop) {
+        raise_error(s, "unexpected next");
+      }
+      if (loop->type == LOOP_NORMAL) {
+        if (n > 0) {
+          genop_1(s, OP_POPERR, n);
+        }
+        if (s->ensure_level > loop->ensure_level) {
+          genop_1(s, OP_EPOP, s->ensure_level - loop->ensure_level);
+        }
+        codegen(s, tree, NOVAL);
+        genjmp(s, OP_JMP, loop->pc0);
+      }
+      else {
+        if (tree) {
+          codegen(s, tree, VAL);
+          pop();
+        }
+        else {
+          genop_1(s, OP_LOADNIL, cursp());
+        }
+        gen_return(s, OP_RETURN, cursp());
+      }
+    }
     else if (s->loop->type == LOOP_NORMAL) {
       if (s->ensure_level > s->loop->ensure_level) {
         genop_1(s, OP_EPOP, s->ensure_level - s->loop->ensure_level);
