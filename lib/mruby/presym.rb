@@ -336,12 +336,18 @@ module MRuby
     # name becomes its symbol with no table in the image.
     def write_names_header(presyms)
       _pp "GEN", names_header_path.relative_path
+      # Sorted by their bytes, for mruby/presym/ce.h's binary search, with each one's symbol alongside.
+      sorted = presyms.each_with_index.sort_by { |sym, _| sym.b }
       File.open(names_header_path, "w:binary") do |f|
         f.puts "static constexpr const char *const mrb_presym_ce_names[] = {"
-        presyms.each do |sym|
+        sorted.each do |sym, _|
           f.puts %|  "#{sym.gsub(/([\x01-\x1f\x7f-\xff])|("|\\)/n) { $1 ? '\\x%02x""' % $1.ord : "\\#$2" }}",|
         end
         f.puts "  nullptr" if presyms.empty?
+        f.puts "};"
+        f.puts "static constexpr mrb_sym mrb_presym_ce_syms[] = {"
+        sorted.each_slice(16) { |row| f.puts "  #{row.map { |_, i| i + 1 }.join(', ')}," }
+        f.puts "  0" if presyms.empty?
         f.puts "};"
       end
     end
