@@ -284,6 +284,7 @@ presym_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
 
 /* ------------------------------------------------------ */
 
+#ifndef MRB_NO_RUNTIME_SYMBOLS
 /* LSB pointer tagging for literal flags */
 #define SYMTBL_LITERAL_FLAG ((uintptr_t)1)
 
@@ -308,6 +309,7 @@ symtbl_tag_literal(const char *ptr)
   mrb_assert(((uintptr_t)ptr & 1) == 0);  /* Assert alignment */
   return (const char*)((uintptr_t)ptr | SYMTBL_LITERAL_FLAG);
 }
+#endif
 
 static void
 sym_validate_len(mrb_state *mrb, size_t len)
@@ -404,6 +406,7 @@ sym_inline_unpack(mrb_sym sym, char *buf, mrb_int *lenp)
 }
 #endif
 
+#ifndef MRB_NO_RUNTIME_SYMBOLS
 /* Check if using hash table mode */
 static inline mrb_bool
 using_hash_table(mrb_state *mrb)
@@ -463,6 +466,7 @@ find_symbol_hash(mrb_state *mrb, const char *name, size_t len, uint32_t *hashp)
   }
   return 0;
 }
+#endif /* !MRB_NO_RUNTIME_SYMBOLS */
 
 static mrb_sym
 find_symbol(mrb_state *mrb, const char *name, size_t len, uint32_t *hashp)
@@ -477,6 +481,11 @@ find_symbol(mrb_state *mrb, const char *name, size_t len, uint32_t *hashp)
   i = sym_inline_pack(name, len);
   if (i > 0) return i;
 
+#ifdef MRB_NO_RUNTIME_SYMBOLS
+  (void)mrb;
+  (void)hashp;
+  return 0;
+#else
   if (using_hash_table(mrb)) {
     /* Hash table mode - O(1) average case */
     return find_symbol_hash(mrb, name, len, hashp);
@@ -486,7 +495,10 @@ find_symbol(mrb_state *mrb, const char *name, size_t len, uint32_t *hashp)
     if (hashp) *hashp = mrb_byte_hash((const uint8_t*)name, len);
     return find_symbol_linear(mrb, name, len);
   }
+#endif
 }
+
+#ifndef MRB_NO_RUNTIME_SYMBOLS
 
 /* Hash value of the name of symbol i (1-origin index into symtbl) */
 static uint32_t
@@ -606,6 +618,7 @@ sym_intern_hash_mode(mrb_state *mrb, const char *name, size_t len, mrb_bool lit)
 
   return (sym+MRB_PRESYM_MAX);
 }
+#endif /* !MRB_NO_RUNTIME_SYMBOLS */
 
 static mrb_sym
 sym_intern(mrb_state *mrb, const char *name, size_t len, mrb_bool lit)
@@ -616,6 +629,11 @@ sym_intern(mrb_state *mrb, const char *name, size_t len, mrb_bool lit)
   sym = find_symbol(mrb, name, len, NULL);
   if (sym > 0) return sym;
 
+#ifdef MRB_NO_RUNTIME_SYMBOLS
+  (void)lit;
+  mrb_raisef(mrb, E_RUNTIME_ERROR, "cannot intern dynamic symbol: %S", mrb_str_new(mrb, name, len));
+  return 0;
+#else
   /* Check if we need to migrate to hash table */
   if (!using_hash_table(mrb) && mrb->symidx >= MRB_SYMBOL_LINEAR_THRESHOLD) {
     migrate_to_hash_table(mrb);
@@ -628,6 +646,7 @@ sym_intern(mrb_state *mrb, const char *name, size_t len, mrb_bool lit)
   else {
     return sym_intern_linear_mode(mrb, name, len, lit);
   }
+#endif
 }
 
 /*
@@ -808,6 +827,12 @@ sym2name_len(mrb_state *mrb, mrb_sym sym, char *buf, char *tmp, mrb_int *lenp)
   }
   sym -= MRB_PRESYM_MAX;
 
+#ifdef MRB_NO_RUNTIME_SYMBOLS
+  (void)sym;
+  outofsym:
+    if (lenp) *lenp = 0;
+    return NULL;
+#else
   if (mrb->symidx < sym) {
   outofsym:
     if (lenp) *lenp = 0;
@@ -827,6 +852,7 @@ sym2name_len(mrb_state *mrb, mrb_sym sym, char *buf, char *tmp, mrb_int *lenp)
     *lenp = (mrb_int)strlen(symname);
   }
   return symname;
+#endif
 }
 
 /*
@@ -878,6 +904,7 @@ mrb_free_symtbl(mrb_state *mrb)
   mrb_free(mrb, mrb->presym_names);
   mrb->presym_names = NULL;
 
+#ifndef MRB_NO_RUNTIME_SYMBOLS
   mrb_free(mrb, (void*)mrb->symtbl);
 
   /* Free hash table if allocated */
@@ -887,6 +914,7 @@ mrb_free_symtbl(mrb_state *mrb)
     mrb_free(mrb, mrb->symhash);
     mrb->symhash = NULL;
   }
+#endif
 }
 
 void
