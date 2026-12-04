@@ -1720,6 +1720,15 @@ MRB_API mrb_value mrb_format(mrb_state *mrb, const char *format, ...);
 # include <mruby/presym/scanning.h>
 #else
 # include <mruby/presym.h>
+/* MRB_PRESYM_CE is constexpr, so C++11; an older C++ (the cxx_abi build's C++03) takes names as before. */
+# if defined(__cplusplus) && (__cplusplus >= 201103L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201103L))
+#  include <mruby/presym/ce.h>
+#  if defined(MRB_NO_PRESYM_NAMES) && !defined(MRB_C_SOURCE_AS_CXX)
+#   include <mruby/presym/strict.h>
+#  endif
+# elif defined(__cplusplus) && defined(MRB_NO_PRESYM_NAMES) && !defined(MRB_C_SOURCE_AS_CXX)
+#  error "MRB_NO_PRESYM_NAMES: C++ that names mruby's symbols needs C++11 (mruby/presym/strict.h)"
+# endif
 #endif
 
 #if 0

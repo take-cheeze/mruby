@@ -774,6 +774,8 @@ rdata_ivar_find(mrb_state *mrb, struct RObject *obj, mrb_sym sym, char **slot)
   struct RData *data = (struct RData*)obj;
   const mrb_data_type *type = data->type;
   if (!type || !type->ivars || !data->data) return NULL;
+#ifndef MRB_NO_PRESYM_NAMES
+  /* keyed by the name's spelling, which a build without presym names does not have: it scans by symbol */
   if (type->ivar_hash) {
     mrb_int len;
     char buf[MRB_SYM_TMP_LEN];
@@ -794,6 +796,7 @@ rdata_ivar_find(mrb_state *mrb, struct RObject *obj, mrb_sym sym, char **slot)
       }
     }
   }
+#endif
   for (size_t i = 0; i < type->ivar_count; ++i) {
     const struct mrb_data_ivar *ivar = &type->ivars[i];
     if (rdata_ivar_sym(mrb, type, ivar) == sym) {
@@ -1921,7 +1924,7 @@ mrb_gv_get(mrb_state *mrb, mrb_sym sym)
 {
   mrb_value v;
 
-  if (mrb->errinfo_sym == 0) mrb->errinfo_sym = mrb_intern_lit(mrb, "$!");
+  if (mrb->errinfo_sym == 0) mrb->errinfo_sym = MRB_OPSYM(errinfo);
   if (sym == mrb->errinfo_sym) {
     return mrb->errinfo ? mrb_obj_value(mrb->errinfo) : mrb_nil_value();
   }
@@ -1945,7 +1948,7 @@ mrb_gv_set(mrb_state *mrb, mrb_sym sym, mrb_value v)
 {
   iv_tbl *t;
 
-  if (mrb->errinfo_sym == 0) mrb->errinfo_sym = mrb_intern_lit(mrb, "$!");
+  if (mrb->errinfo_sym == 0) mrb->errinfo_sym = MRB_OPSYM(errinfo);
   if (sym == mrb->errinfo_sym) {
     /* Never stored in the ordinary globals table -- see mrb_gv_get and the
      * mrb_state field's own comment (mruby.h). An explicit `$! = x` from
