@@ -273,6 +273,8 @@ module MRuby
         IO.write t.name, <<EOS
 #define __STDC_CONSTANT_MACROS
 #define __STDC_LIMIT_MACROS
+/* a C source: it defines the name-taking APIs mruby/presym/strict.h would replace */
+#define MRB_C_SOURCE_AS_CXX 1
 
 #ifndef MRB_USE_CXX_ABI
 extern "C" {

@@ -1720,6 +1720,12 @@ MRB_API mrb_value mrb_format(mrb_state *mrb, const char *format, ...);
 # include <mruby/presym/scanning.h>
 #else
 # include <mruby/presym.h>
+# ifdef __cplusplus
+#  include <mruby/presym/ce.h>
+#  if defined(MRB_NO_PRESYM_NAMES) && !defined(MRB_C_SOURCE_AS_CXX)
+#   include <mruby/presym/strict.h>
+#  endif
+# endif
 #endif
 
 #if 0

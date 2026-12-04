@@ -13,131 +13,27 @@
 #include <mruby/array.h>
 #include <mruby/internal.h>
 
-#ifndef MRB_PRESYM_SCANNING
+#if defined(MRB_NO_PRESYM_NAMES) && !defined(MRB_NO_RUNTIME_SYMBOLS)
+# error "MRB_NO_PRESYM_NAMES needs MRB_NO_RUNTIME_SYMBOLS: a name interned at run time would not be its presym"
+#endif
+
+#if !defined(MRB_PRESYM_SCANNING) && !defined(MRB_NO_PRESYM_NAMES)
 /* #define MRB_PRESYM_LEN_MAX                              */
 /* const uint16_t presym_len_start[MRB_PRESYM_LEN_MAX+2]  */
 /* const uint32_t presym_len_offset[MRB_PRESYM_LEN_MAX+1] */
 /* const char presym_name_blob[]                          */
 /* or, with MRB_PRESYM_COMPACT, the coded table below     */
 # include <mruby/presym/table.h>
+#elif !defined(MRB_PRESYM_SCANNING)
+/* const uint8_t presym_kinds[]: two 4-bit kinds a byte (MRuby::Presym::KINDS) */
+# include <mruby/presym/kind.h>
 #endif
 
-#ifdef MRB_PRESYM_COMPACT
-/* PRESYM_COMPACT: presyms are sorted by name and coded in blocks of
-   2**MRB_PRESYM_BLOCK_SHIFT (see MRuby::Presym#write_compact_table_header). */
-#define PRESYM_HEADER_P(b) ((b) >= 0xc0)
+#ifndef MRB_NO_PRESYM_NAMES
+# include "presym_table.h"
+#endif
 
-/* Appends code c to buf[n..]. */
-static size_t
-presym_expand(uint8_t c, char *buf, size_t n)
-{
-  if (c < MRB_PRESYM_NCHARS) {
-    buf[n] = presym_chars[c];
-    return n+1;
-  }
-  c -= MRB_PRESYM_NCHARS;
-  const char *t = presym_pair_text + (c ? presym_pair_end[c-1] : 0);
-  const char *e = presym_pair_text + presym_pair_end[c];
-  while (t < e) buf[n++] = *t++;
-  return n;
-}
-
-/* Decodes the name at *pp over the previous name of its block in buf, NUL-terminated; returns its length. */
-static size_t
-presym_decode(const uint8_t **pp, char *buf)
-{
-  const uint8_t *p = *pp;
-  size_t n = *p++ & 0x3f;
-
-  while (!PRESYM_HEADER_P(*p)) n = presym_expand(*p++, buf, n);
-  buf[n] = '\0';
-  *pp = p;
-  return n;
-}
-
-/* name against the name at *pp, given buf[0..*mp) == name[0..*mp) and that the
-   name at *pp shares at least *mp bytes with the one before it: decoded only up
-   to where the two differ, which is all a later name of the block can share with
-   it and name both. Returns the sign of name - that name, leaves the shared
-   prefix in *mp and *pp at the next name. */
-static int
-presym_cmp_next(const char *name, size_t len, const uint8_t **pp, char *buf, size_t *mp)
-{
-  const uint8_t *p = *pp + 1;
-  size_t n = *mp, i = *mp;
-  int cmp = 0;
-
-  while (!PRESYM_HEADER_P(*p)) {
-    n = presym_expand(*p++, buf, n);
-    for (; i < n; i++) {
-      if (i == len) { cmp = -1; goto done; }
-      if (name[i] != buf[i]) { cmp = (uint8_t)name[i] < (uint8_t)buf[i] ? -1 : 1; goto done; }
-    }
-  }
-  cmp = len > n;
- done:
-  while (!PRESYM_HEADER_P(*p)) p++;
-  *pp = p;
-  *mp = i;
-  return cmp;
-}
-
-/* Front-coded search: the block whose first name is the last <= name, then its
-   names. m is the prefix name shares with the name just passed, which is below
-   name: a next name sharing more than m with that one is below name too, and
-   one sharing less is above it, so only a name sharing exactly m is compared.
-   A shared prefix of 63 is a cap (the generator records no more), so a name
-   with it is compared from there. */
-static mrb_sym
-presym_compact_find(const char *name, size_t len)
-{
-  char buf[MRB_PRESYM_LEN_MAX+1];
-  const uint8_t *p;
-  size_t lo, hi, m;
-
-  if (len > MRB_PRESYM_LEN_MAX) return 0;
-  if (len == 0) {
-    lo = 0;
-    hi = presym_first_block[1];
-  }
-  else {
-    if ((uint8_t)name[0] >= 0x80) return 0;
-    /* the blocks before lo start below name, those from hi above it */
-    lo = presym_first_block[(uint8_t)name[0]];
-    hi = presym_first_block[(uint8_t)name[0]+1];
-  }
-  while (lo < hi) {
-    size_t mid = lo + (hi-lo)/2;
-    p = presym_codes + presym_block_offset[mid];
-    m = 0;
-    if (presym_cmp_next(name, len, &p, buf, &m) >= 0) lo = mid+1;
-    else hi = mid;
-  }
-  if (lo == 0) return 0;
-
-  mrb_sym idx = (mrb_sym)(lo-1) << MRB_PRESYM_BLOCK_SHIFT;
-  mrb_sym end = idx + (1 << MRB_PRESYM_BLOCK_SHIFT);
-  if (end > MRB_PRESYM_MAX) end = MRB_PRESYM_MAX;
-  p = presym_codes + presym_block_offset[lo-1];
-  m = 0;
-  for (;;) {
-    int cmp = presym_cmp_next(name, len, &p, buf, &m);
-    if (cmp == 0) return idx+1;
-    if (cmp < 0) return 0;
-    for (;;) {
-      if (++idx == end) return 0;
-      size_t pre = *p & 0x3f;
-      if (pre < m) {
-        if (pre < 0x3f) return 0;
-        m = pre;
-      }
-      if (pre == m) break;
-      for (p++; !PRESYM_HEADER_P(*p); p++)
-        ;
-    }
-  }
-}
-
+#if defined(MRB_PRESYM_COMPACT) || defined(MRB_NO_PRESYM_NAMES)
 /* The decoded names, sorted by symbol: each is in the symbol pool after its
    16-bit symbol (write_compact_table_header keeps MRB_PRESYM_MAX below 2**16),
    so a name a caller keeps stays valid until mrb_free_symtbl. */
@@ -174,20 +70,6 @@ presym_cached(mrb_state *mrb, mrb_sym sym, size_t *posp)
   return NULL;
 }
 
-static size_t
-presym_decode_sym(mrb_sym sym, char *buf)
-{
-  mrb_sym idx = sym-1;
-  mrb_sym k = idx >> MRB_PRESYM_BLOCK_SHIFT << MRB_PRESYM_BLOCK_SHIFT;
-  const uint8_t *p = presym_codes + presym_block_offset[idx >> MRB_PRESYM_BLOCK_SHIFT];
-  size_t len;
-
-  do {
-    len = presym_decode(&p, buf);
-  } while (k++ < idx);
-  return len;
-}
-
 static const char*
 presym_cache(mrb_state *mrb, mrb_sym sym, size_t pos, const char *name, size_t len)
 {
@@ -210,7 +92,54 @@ presym_cache(mrb_state *mrb, mrb_sym sym, size_t pos, const char *name, size_t l
   t->n++;
   return s + sizeof(key);
 }
+#endif
 
+#ifdef MRB_NO_PRESYM_NAMES
+/* NO_PRESYM_NAMES: libmruby has no presym name table. A program that links src/presym_names.c (a host tool, such as
+   the Wio ROM graph's probe) has the names, through these weak references; anything else finds no name, so interning
+   one raises (MRB_NO_RUNTIME_SYMBOLS), and a presym's name is its number N (its line in the build's presym list) in the
+   shape of its kind, "s__N", "S__N", "@s__N", "s__N=", ... (MRuby::Presym::KINDS), so the checks mruby makes on a
+   name's first and last characters keep their answers. */
+MRB_API mrb_sym mrb_presym_names_find(const char *name, size_t len) __attribute__((weak));
+MRB_API size_t mrb_presym_names_name(mrb_sym sym, char *buf, size_t size) __attribute__((weak));
+
+static mrb_sym
+presym_find(const char *name, size_t len)
+{
+  return mrb_presym_names_find ? mrb_presym_names_find(name, len) : 0;
+}
+
+static const char*
+presym_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
+{
+  (void)tmp;
+  if (sym > MRB_PRESYM_MAX) return NULL;
+
+  size_t pos;
+  const char *name = presym_cached(mrb, sym, &pos);
+  if (!name) {
+    char buf[256];
+    size_t len = mrb_presym_names_name ? mrb_presym_names_name(sym, buf, sizeof(buf)) : 0;
+    if (len == 0) {
+      static const char *const heads[] = {"s__", "S__", "@s__", "@@s__", "$s__", "s__", "s__", "s__", "op__"};
+      static const char tails[] = {0, 0, 0, 0, 0, '=', '?', '!', 0};
+      unsigned kind = (presym_kinds[(sym-1) >> 1] >> (((sym-1) & 1) * 4)) & 0xf;
+      char digits[10];
+      size_t n = 0;
+
+      if (kind > 8) kind = 8;
+      for (const char *h = heads[kind]; *h; h++) buf[len++] = *h;
+      for (mrb_sym v = sym; v; v /= 10) digits[n++] = (char)('0' + v % 10);
+      while (n) buf[len++] = digits[--n];
+      if (tails[kind]) buf[len++] = tails[kind];
+      buf[len] = '\0';
+    }
+    name = presym_cache(mrb, sym, pos, buf, len);
+  }
+  if (lenp) *lenp = (mrb_int)strlen(name);
+  return name;
+}
+#elif defined(MRB_PRESYM_COMPACT)
 /* With tmp (MRB_SYM_TMP_LEN bytes), a name not cached yet is decoded there instead. */
 static const char*
 presym_compact_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
@@ -224,7 +153,7 @@ presym_compact_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
     return name;
   }
   char buf[MRB_PRESYM_LEN_MAX+1];
-  size_t len = presym_decode_sym(sym, buf);
+  size_t len = presym_table_name(sym, buf);
   if (lenp) *lenp = (mrb_int)len;
   if (tmp && len < MRB_SYM_TMP_LEN) return (const char*)memcpy(tmp, buf, len + 1);
   return presym_cache(mrb, sym, pos, buf, len);
@@ -233,34 +162,8 @@ presym_compact_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
 /* own names, so coverage tools merging a plain and a compact build see two functions */
 #define presym_find presym_compact_find
 #define presym_sym2name presym_compact_sym2name
-
 #else
-
-/* Presyms are sorted by (length, name); the names of length L are the
-   NUL-terminated run at presym_len_offset[L], indices presym_len_start[L]
-   up to presym_len_start[L+1] (see MRuby::Presym#write_table_header). */
-static const char*
-presym_run_name(size_t len, mrb_sym idx)
-{
-  return presym_name_blob + presym_len_offset[len] + (idx - presym_len_start[len]) * (len + 1);
-}
-
-static mrb_sym
-presym_find(const char *name, size_t len)
-{
-  if (len > MRB_PRESYM_LEN_MAX) return 0;
-
-  mrb_sym lo = presym_len_start[len];
-  mrb_sym hi = presym_len_start[len+1];
-  while (lo < hi) {
-    mrb_sym idx = lo + (hi-lo)/2;
-    int cmp = memcmp(name, presym_run_name(len, idx), len);
-    if (cmp == 0) return idx+1;
-    if (cmp < 0) hi = idx;
-    else lo = idx+1;
-  }
-  return 0;
-}
+#define presym_find presym_table_find
 
 static const char*
 presym_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
@@ -279,8 +182,7 @@ presym_sym2name(mrb_state *mrb, mrb_sym sym, char *tmp, mrb_int *lenp)
   if (lenp) *lenp = (mrb_int)lo;
   return presym_run_name(lo, idx);
 }
-
-#endif  /* MRB_PRESYM_COMPACT */
+#endif
 
 /* ------------------------------------------------------ */
 
@@ -477,9 +379,11 @@ find_symbol(mrb_state *mrb, const char *name, size_t len, uint32_t *hashp)
   i = presym_find(name, len);
   if (i > 0) return i;
 
-  /* inline symbol */
+#ifndef MRB_NO_PRESYM_NAMES
+  /* inline symbol (without the names, a short presym's name would pack to another symbol) */
   i = sym_inline_pack(name, len);
   if (i > 0) return i;
+#endif
 
 #ifdef MRB_NO_RUNTIME_SYMBOLS
   (void)mrb;

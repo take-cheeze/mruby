@@ -34,7 +34,7 @@ MRuby.each_target do |build|
     current_presyms = presym.read_list if File.exist?(presym.list_path)
     if presyms != current_presyms || !presym.table_header_current?(presyms)
       mkdir_p presym.header_dir
-      %w[id table].each do |type|
+      %w[id table kind names].each do |type|
         presym.send("write_#{type}_header", presyms)
       end
       presym.write_list(presyms)

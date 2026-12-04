@@ -37,6 +37,7 @@
 #define MRB_SYM_Q(name) MRB_PRESYM_SCANNING_TAGGED(#name "?")
 #define MRB_SYM_E(name) MRB_PRESYM_SCANNING_TAGGED(#name "=")
 #define MRB_SYM(name) MRB_PRESYM_SCANNING_TAGGED(#name)
+#define MRB_PRESYM_CE(name) MRB_PRESYM_SCANNING_TAGGED(name)
 
 /* backward compatibility: _2 variants accept but ignore mrb_state* */
 #define MRB_OPSYM_2(mrb, name) MRB_OPSYM(name)
@@ -78,5 +79,6 @@
 #define MRB_OPSYM__cmp(mrb) MRB_PRESYM_SCANNING_TAGGED("<=>")
 #define MRB_OPSYM__eqq(mrb) MRB_PRESYM_SCANNING_TAGGED("===")
 #define MRB_OPSYM__aset(mrb) MRB_PRESYM_SCANNING_TAGGED("[]=")
+#define MRB_OPSYM__errinfo(mrb) MRB_PRESYM_SCANNING_TAGGED("$!")
 
 #endif  /* MRUBY_PRESYM_SCANNING_H */

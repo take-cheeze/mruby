@@ -31,6 +31,8 @@ module MRuby
       "<=>" => "cmp",
       "===" => "eqq",
       "[]=" => "aset",
+      # not an operator: the exception global, which MRB_GVSYM cannot spell
+      "$!" => "errinfo",
     }.freeze
 
     SYMBOL_TO_MACRO = {
@@ -163,7 +165,39 @@ module MRuby
     # Whether the table header was written in the format #write_table_header now picks: a list the scan leaves
     # unchanged still needs new headers when presym_compact changed.
     def table_header_current?(presyms)
-      File.exist?(table_header_path) && File.open(table_header_path, &:gets).to_s.chomp == table_mode_line(presyms)
+      File.exist?(table_header_path) && File.open(table_header_path, &:gets).to_s.chomp == table_mode_line(presyms) &&
+        File.exist?(kind_header_path) && File.exist?(names_header_path)
+    end
+
+    # NO_PRESYM_NAMES (src/symbol.c): a build without the name table spells each presym by its kind (KINDS) and number,
+    # so mruby's checks on a name's first and last characters keep their answers. Two kinds a byte, low nibble first.
+    KINDS = [
+      [/\A[a-z_][A-Za-z0-9_]*\z/, 0],     # s__N
+      [/\A[A-Z][A-Za-z0-9_]*\z/, 1],      # S__N
+      [/\A@[A-Za-z_][A-Za-z0-9_]*\z/, 2], # @s__N
+      [/\A@@[A-Za-z_][A-Za-z0-9_]*\z/, 3], # @@s__N
+      [/\A\$/, 4],                       # $s__N
+      [/\A[a-z_][A-Za-z0-9_]*=\z/, 5],    # s__N=
+      [/\A[A-Za-z_][A-Za-z0-9_]*\?\z/, 6], # s__N?
+      [/\A[A-Za-z_][A-Za-z0-9_]*!\z/, 7],  # s__N!
+    ].freeze
+    KIND_OTHER = 8 # op__N: operators and anything else
+
+    def self.kind(name)
+      KINDS.each {|re, k| return k if re.match?(name)}
+      KIND_OTHER
+    end
+
+    def write_kind_header(presyms)
+      _pp "GEN", kind_header_path.relative_path
+      kinds = presyms.map {|sym| Presym.kind(sym)}
+      kinds << 0 if kinds.size.odd?
+      File.open(kind_header_path, "w:binary") do |f|
+        f.puts "static const uint8_t presym_kinds[] = {"
+        kinds.each_slice(2).each_slice(16) {|row| f.puts "  #{row.map {|lo, hi| '0x%02x,' % (lo | hi << 4)}.join(' ')}"}
+        f.puts "  0" if presyms.empty?
+        f.puts "};"
+      end
     end
 
     def table_mode_line(presyms)
@@ -296,6 +330,28 @@ module MRuby
 
     def id_header_path
       @id_header_path ||= "#{header_dir}/id.h".freeze
+    end
+
+    # MRB_PRESYM_CE (include/mruby/presym/ce.h, C++): the names in symbol order, read only while compiling, so a literal
+    # name becomes its symbol with no table in the image.
+    def write_names_header(presyms)
+      _pp "GEN", names_header_path.relative_path
+      File.open(names_header_path, "w:binary") do |f|
+        f.puts "static constexpr const char *const mrb_presym_ce_names[] = {"
+        presyms.each do |sym|
+          f.puts %|  "#{sym.gsub(/([\x01-\x1f\x7f-\xff])|("|\\)/n) { $1 ? '\\x%02x""' % $1.ord : "\\#$2" }}",|
+        end
+        f.puts "  nullptr" if presyms.empty?
+        f.puts "};"
+      end
+    end
+
+    def names_header_path
+      @names_header_path ||= "#{header_dir}/names.h".freeze
+    end
+
+    def kind_header_path
+      @kind_header_path ||= "#{header_dir}/kind.h".freeze
     end
 
     def table_header_path
