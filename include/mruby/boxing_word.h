@@ -157,7 +157,7 @@ union mrb_value_ {
 
 mrb_static_assert(sizeof(mrb_value) == sizeof(union mrb_value_));
 
-MRB_INLINE_SHARED union mrb_value_
+static inline union mrb_value_
 mrb_val_union(mrb_value v)
 {
   union mrb_value_ x;
@@ -189,10 +189,15 @@ MRB_API mrb_float mrb_word_boxing_value_float(mrb_value v);
 #endif
 #define mrb_fixnum(o)  (mrb_int)(((intptr_t)(o).w) >> WORDBOX_FIXNUM_SHIFT)
 MRB_INLINE_SHARED mrb_int
-mrb_integer_func(mrb_value o) {
+mrb_integer_func(mrb_value o)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
+{
   if (mrb_immediate_p(o)) return mrb_fixnum(o);
   return mrb_val_union(o).ip->i;
 }
+#endif
 #define mrb_integer(o) mrb_integer_func(o)
 #define mrb_symbol(o)  (mrb_sym)(((o).w) >> WORDBOX_SYMBOL_SHIFT)
 #define mrb_bool(o)    (((o).w & ~(uintptr_t)MRB_Qfalse) != 0)
@@ -251,6 +256,9 @@ mrb_integer_func(mrb_value o) {
 
 MRB_INLINE_SHARED enum mrb_vtype
 mrb_type(mrb_value o)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
 {
   return !mrb_bool(o)    ? MRB_TT_FALSE :
          mrb_true_p(o)   ? MRB_TT_TRUE :
@@ -260,6 +268,7 @@ mrb_type(mrb_value o)
          mrb_float_p(o)  ? MRB_TT_FLOAT :
          mrb_val_union(o).bp->tt;
 }
+#endif
 
 MRB_INLINE enum mrb_vtype
 mrb_unboxed_type(mrb_value o)

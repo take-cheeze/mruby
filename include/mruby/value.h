@@ -353,11 +353,15 @@ mrb_cptr_value(struct mrb_state *mrb, void *p)
  */
 MRB_INLINE_SHARED mrb_value
 mrb_int_value(struct mrb_state *mrb, mrb_int i)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
 {
   mrb_value v;
   SET_INT_VALUE(mrb, v, i);
   return v;
 }
+#endif
 
 MRB_INLINE mrb_value
 mrb_fixnum_value(mrb_int i)

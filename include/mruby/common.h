@@ -96,14 +96,14 @@ MRB_BEGIN_DECL
 #endif
 #define MRB_INLINE static inline
 
-/* An MRB_INLINE whose calls GCC does not inline share one out-of-line copy (src/inline_shared.c) rather than
- * one per translation unit, which ICF merges only when every unit was built with the same options. Its body may
- * only use other MRB_INLINE_SHARED functions, not static ones (C99 6.7.4p3). */
-#if defined(__GNUC__) && !defined(MRB_NO_INLINE_SHARED)
-# ifdef MRB_INLINE_SHARED_DEFINE
-#  define MRB_INLINE_SHARED
-# else
-#  define MRB_INLINE_SHARED extern __attribute__((gnu_inline)) inline
+/* MRB_OUTLINE_HELPERS: the MRB_INLINE_SHARED helpers (mrb_class, mrb_type, ...) are plain functions defined once,
+ * in src/inline_shared.c, instead of a static inline copy per unit, which ICF merges only between units built with
+ * the same options. For size-bound -Os builds, which call them out of line almost everywhere anyway; LTO may still
+ * inline them. Each such header body sits under #ifndef MRB_INLINE_SHARED_DECL_ONLY. */
+#if defined(MRB_OUTLINE_HELPERS)
+# define MRB_INLINE_SHARED MRB_API
+# ifndef MRB_INLINE_SHARED_DEFINE
+#  define MRB_INLINE_SHARED_DECL_ONLY
 # endif
 #else
 # define MRB_INLINE_SHARED MRB_INLINE
