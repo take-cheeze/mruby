@@ -39,6 +39,15 @@ typedef enum {
 } mrb_gc_state;
 
 typedef struct mrb_gc {
+  /* The arena comes first: mrb_state.gc sits early enough that these stay within a short
+   * load/store offset (Thumb-2 ldr/str imm5*4 < 128), and every arena save/restore touches them. */
+  int arena_idx;
+#ifdef MRB_GC_FIXED_ARENA
+  struct RBasic *arena[MRB_GC_ARENA_SIZE]; /* GC protection array */
+#else
+  struct RBasic **arena;                   /* GC protection array */
+  int arena_capa;                          /* size of protection array */
+#endif
   struct mrb_heap_page *heaps;     /* all heaps pages */
   struct mrb_heap_page *free_heaps;/* heaps for allocation */
   struct mrb_heap_page *sweeps;    /* page where sweep starts */
@@ -62,13 +71,6 @@ typedef struct mrb_gc {
   mrb_bool full          :1;       /* major GC mode */
   mrb_bool out_of_memory :1;       /* out-of-memory error occurred */
 
-#ifdef MRB_GC_FIXED_ARENA
-  struct RBasic *arena[MRB_GC_ARENA_SIZE]; /* GC protection array */
-#else
-  struct RBasic **arena;                   /* GC protection array */
-  int arena_capa;                          /* size of protection array */
-#endif
-  int arena_idx;
 } mrb_gc;
 
 MRB_API mrb_bool mrb_object_dead_p(struct mrb_state *mrb, struct RBasic *object);
