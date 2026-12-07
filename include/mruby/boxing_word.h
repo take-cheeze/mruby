@@ -188,7 +188,7 @@ MRB_API mrb_float mrb_word_boxing_value_float(mrb_value v);
 #endif
 #endif
 #define mrb_fixnum(o)  (mrb_int)(((intptr_t)(o).w) >> WORDBOX_FIXNUM_SHIFT)
-MRB_INLINE mrb_int
+MRB_INLINE_SHARED mrb_int
 mrb_integer_func(mrb_value o) {
   if (mrb_immediate_p(o)) return mrb_fixnum(o);
   return mrb_val_union(o).ip->i;
@@ -249,7 +249,7 @@ mrb_integer_func(mrb_value o) {
 #define SET_SYM_VALUE(r,n) WORDBOX_SET_SHIFT_VALUE(r, SYMBOL, n)
 #define SET_OBJ_VALUE(r,v) ((r).w = (uintptr_t)(v))
 
-MRB_INLINE enum mrb_vtype
+MRB_INLINE_SHARED enum mrb_vtype
 mrb_type(mrb_value o)
 {
   return !mrb_bool(o)    ? MRB_TT_FALSE :

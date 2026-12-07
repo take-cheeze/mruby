@@ -351,7 +351,7 @@ mrb_cptr_value(struct mrb_state *mrb, void *p)
 /**
  * Returns an integer in Ruby.
  */
-MRB_INLINE mrb_value
+MRB_INLINE_SHARED mrb_value
 mrb_int_value(struct mrb_state *mrb, mrb_int i)
 {
   mrb_value v;

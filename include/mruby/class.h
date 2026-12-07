@@ -23,7 +23,7 @@ struct RClass {
 
 #define mrb_class_ptr(v)    ((struct RClass*)(mrb_ptr(v)))
 
-MRB_INLINE struct RClass*
+MRB_INLINE_SHARED struct RClass*
 mrb_class(mrb_state *mrb, mrb_value v)
 {
   if (!mrb_immediate_p(v)) {

@@ -96,6 +96,18 @@ MRB_BEGIN_DECL
 #endif
 #define MRB_INLINE static inline
 
+/* An MRB_INLINE whose calls GCC does not inline share one out-of-line copy (src/inline_shared.c) rather than
+ * one per translation unit, which ICF merges only when every unit was built with the same options. */
+#if defined(__GNUC__) && !defined(MRB_NO_INLINE_SHARED)
+# ifdef MRB_INLINE_SHARED_DEFINE
+#  define MRB_INLINE_SHARED __attribute__((gnu_inline)) inline
+# else
+#  define MRB_INLINE_SHARED extern __attribute__((gnu_inline)) inline
+# endif
+#else
+# define MRB_INLINE_SHARED MRB_INLINE
+#endif
+
 /** Declare a public mruby API function. */
 #ifndef MRB_API
 #if defined(MRB_BUILD_AS_DLL)
