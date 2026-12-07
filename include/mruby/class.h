@@ -23,8 +23,11 @@ struct RClass {
 
 #define mrb_class_ptr(v)    ((struct RClass*)(mrb_ptr(v)))
 
-MRB_INLINE struct RClass*
+MRB_INLINE_SHARED struct RClass*
 mrb_class(mrb_state *mrb, mrb_value v)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
 {
   if (!mrb_immediate_p(v)) {
     return mrb_obj_ptr(v)->c;
@@ -51,6 +54,7 @@ mrb_class(mrb_state *mrb, mrb_value v)
     return NULL;
   }
 }
+#endif
 
 /* flags:
    20:   frozen

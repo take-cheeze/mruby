@@ -96,6 +96,19 @@ MRB_BEGIN_DECL
 #endif
 #define MRB_INLINE static inline
 
+/* MRB_OUTLINE_HELPERS: the MRB_INLINE_SHARED helpers (mrb_class, mrb_type, ...) are plain functions defined once,
+ * in src/inline_shared.c, instead of a static inline copy per unit, which ICF merges only between units built with
+ * the same options. For size-bound -Os builds, which call them out of line almost everywhere anyway; LTO may still
+ * inline them. Each such header body sits under #ifndef MRB_INLINE_SHARED_DECL_ONLY. */
+#if defined(MRB_OUTLINE_HELPERS)
+# define MRB_INLINE_SHARED MRB_API
+# ifndef MRB_INLINE_SHARED_DEFINE
+#  define MRB_INLINE_SHARED_DECL_ONLY
+# endif
+#else
+# define MRB_INLINE_SHARED MRB_INLINE
+#endif
+
 /** Declare a public mruby API function. */
 #ifndef MRB_API
 #if defined(MRB_BUILD_AS_DLL)

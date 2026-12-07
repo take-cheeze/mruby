@@ -75,8 +75,11 @@ struct RInteger {
 
 #define mrb_nb_tt(o) ((enum mrb_nanbox_tt_inline)((uint32_t)((o).u>>48)&3))
 
-MRB_INLINE enum mrb_vtype
+MRB_INLINE_SHARED enum mrb_vtype
 mrb_type(mrb_value o)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
 {
   if (mrb_float_p(o)) return MRB_TT_FLOAT;
 
@@ -97,6 +100,7 @@ mrb_type(mrb_value o)
     return MRB_TT_FLOAT;
   }
 }
+#endif
 
 MRB_INLINE enum mrb_vtype
 mrb_unboxed_type(mrb_value o)

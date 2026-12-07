@@ -188,11 +188,16 @@ MRB_API mrb_float mrb_word_boxing_value_float(mrb_value v);
 #endif
 #endif
 #define mrb_fixnum(o)  (mrb_int)(((intptr_t)(o).w) >> WORDBOX_FIXNUM_SHIFT)
-MRB_INLINE mrb_int
-mrb_integer_func(mrb_value o) {
+MRB_INLINE_SHARED mrb_int
+mrb_integer_func(mrb_value o)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
+{
   if (mrb_immediate_p(o)) return mrb_fixnum(o);
   return mrb_val_union(o).ip->i;
 }
+#endif
 #define mrb_integer(o) mrb_integer_func(o)
 #define mrb_symbol(o)  (mrb_sym)(((o).w) >> WORDBOX_SYMBOL_SHIFT)
 #define mrb_bool(o)    (((o).w & ~(uintptr_t)MRB_Qfalse) != 0)
@@ -249,8 +254,11 @@ mrb_integer_func(mrb_value o) {
 #define SET_SYM_VALUE(r,n) WORDBOX_SET_SHIFT_VALUE(r, SYMBOL, n)
 #define SET_OBJ_VALUE(r,v) ((r).w = (uintptr_t)(v))
 
-MRB_INLINE enum mrb_vtype
+MRB_INLINE_SHARED enum mrb_vtype
 mrb_type(mrb_value o)
+#ifdef MRB_INLINE_SHARED_DECL_ONLY
+;
+#else
 {
   return !mrb_bool(o)    ? MRB_TT_FALSE :
          mrb_true_p(o)   ? MRB_TT_TRUE :
@@ -260,6 +268,7 @@ mrb_type(mrb_value o)
          mrb_float_p(o)  ? MRB_TT_FLOAT :
          mrb_val_union(o).bp->tt;
 }
+#endif
 
 MRB_INLINE enum mrb_vtype
 mrb_unboxed_type(mrb_value o)
