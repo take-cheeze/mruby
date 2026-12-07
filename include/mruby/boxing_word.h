@@ -157,7 +157,7 @@ union mrb_value_ {
 
 mrb_static_assert(sizeof(mrb_value) == sizeof(union mrb_value_));
 
-static inline union mrb_value_
+MRB_INLINE_SHARED union mrb_value_
 mrb_val_union(mrb_value v)
 {
   union mrb_value_ x;
