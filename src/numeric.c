@@ -1671,19 +1671,24 @@ int_rshift(mrb_state *mrb, mrb_value x)
 static mrb_value
 int_rounding_unit(mrb_state *mrb, mrb_value x, mrb_int nd)
 {
-  double bytes = (double)sizeof(mrb_int) - 0.125;
-
   if (nd >= 0) {
     return mrb_nil_value();
   }
 #ifdef MRB_USE_BIGINT
+  double bytes = (double)sizeof(mrb_int) - 0.125;
   if (mrb_bigint_p(x)) {
     bytes = (double)mrb_bint_memsize(x) + 0.125;
   }
-#endif
   if (-0.415241 * nd > bytes) {
     return mrb_undef_value();
   }
+#else
+  /* the test above with bytes fixed: -nd > (8*sizeof(mrb_int)-1)/8 / 0.415241, in integers so a no-bigint build
+     links no double arithmetic */
+  if (nd < -(mrb_int)(((8 * sizeof(mrb_int) - 1) * 125000) / 415241)) {
+    return mrb_undef_value();
+  }
+#endif
   return mrb_int_pow(mrb, mrb_fixnum_value(10), mrb_fixnum_value(-nd));
 }
 
